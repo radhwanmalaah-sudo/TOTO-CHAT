@@ -20,7 +20,7 @@ const roomTitle = document.getElementById('room-title');
 const backToChatBtn = document.getElementById('back-to-chat');
 
 function waitForFirebase() {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     const check = () => window.firebase ? resolve(window.firebase) : setTimeout(check, 50);
   });
 }
@@ -60,6 +60,7 @@ enterBtn.onclick = async () => {
   roomTitle.textContent = 'غرفة: ' + currentRoom;
   loginScreen.classList.add('hidden');
   chatScreen.classList.remove('hidden');
+  messageInput.focus();
   startListening();
 };
 
@@ -76,19 +77,17 @@ window.addEventListener('load', () => {
   }
 });
 
-logoutBtn.onclick = () => {
-  localStorage.clear();
-  location.reload();
-};
-
-backToChatBtn.onclick = () => {
-  adminPanel.style.display = 'none';
-  loginScreen.classList.remove('hidden');
-};
+logoutBtn.onclick = () => { localStorage.clear(); location.reload(); };
+backToChatBtn.onclick = () => { adminPanel.style.display = 'none'; loginScreen.classList.remove('hidden'); };
 
 async function startListening() {
   const fb = await waitForFirebase();
-  const q = fb.query(fb.collection(fb.db, 'messages'), fb.where('room', '==', currentRoom), fb.orderBy('createdAt', 'asc'), fb.limit(100));
+  const q = fb.query(
+    fb.collection(fb.db, 'messages'),
+    fb.where('room', '==', currentRoom),
+    fb.orderBy('createdAt', 'asc'),
+    fb.limit(100)
+  );
   messagesListener = fb.onSnapshot(q, snap => {
     messagesDiv.innerHTML = '';
     snap.forEach(d => addMessage(d.data()));
@@ -98,15 +97,17 @@ async function startListening() {
 function addMessage(msg) {
   const div = document.createElement('div');
   div.className = 'message' + (msg.username === username ? ' me' : '');
-  let content = `<strong>${msg.username}</strong><br>`;
+  let content = `<strong>${msg.username || ''}</strong><br>`;
   if (msg.text) content += msg.text.replace(/\n/g, '<br>');
   if (msg.fileUrl) {
     const t = msg.fileType || '';
-    if (t.startsWith('image/')) content += `<img src="${msg.fileUrl}">`;
+    if (t.startsWith('image/')) content += `<img src="${msg.fileUrl}" alt="">`;
     else if (t.startsWith('video/')) content += `<video controls src="${msg.fileUrl}"></video>`;
     else if (t.startsWith('audio/')) content += `<audio controls src="${msg.fileUrl}"></audio>`;
-    else content += `<a href="${msg.fileUrl}" target="_blank">📎 ${msg.fileName || 'ملف'}</a>`;
+    else content += `<a class="file-link" href="${msg.fileUrl}" target="_blank">📎 ${msg.fileName || 'ملف'}</a>`;
   }
+  const time = msg.createdAt?.toDate ? msg.createdAt.toDate().toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}) : '';
+  content += `<div class="meta">${time}</div>`;
   div.innerHTML = content;
   messagesDiv.appendChild(div);
   messagesDiv.scrollTop = messagesDiv.scrollHeight;
@@ -116,14 +117,19 @@ async function sendMessage(text = '', fileData = null) {
   if (!text && !fileData) return;
   const fb = await waitForFirebase();
   await fb.addDoc(fb.collection(fb.db, 'messages'), {
-    username, room: currentRoom, text: text.trim(), createdAt: new Date(),
-    fileUrl: fileData?.url || null, fileType: fileData?.type || null, fileName: fileData?.name || null
+    username,
+    room: currentRoom,
+    text: text.trim(),
+    createdAt: new Date(),
+    fileUrl: fileData?.url || null,
+    fileType: fileData?.type || null,
+    fileName: fileData?.name || null
   });
   messageInput.value = '';
 }
 
 sendBtn.onclick = () => sendMessage(messageInput.value);
-messageInput.onkeypress = e => e.key === 'Enter' && sendMessage(messageInput.value);
+messageInput.onkeypress = e => { if (e.key === 'Enter') sendMessage(messageInput.value); };
 attachBtn.onclick = () => fileInput.click();
 
 fileInput.onchange = async () => {
@@ -131,37 +137,43 @@ fileInput.onchange = async () => {
   if (!file) return;
   const fb = await waitForFirebase();
   const fileRef = fb.ref(fb.storage, `uploads/${currentRoom}/${Date.now()}_${file.name}`);
-  await fb.uploadBytes(fileRef, file);
-  const url = await fb.getDownloadURL(fileRef);
-  await sendMessage('', { url, type: file.type, name: file.name });
+  try {
+    await fb.uploadBytes(fileRef, file);
+    const url = await fb.getDownloadURL(fileRef);
+    await sendMessage('', { url, type: file.type, name: file.name });
+  } catch (e) { alert('فشل رفع الملف'); }
   fileInput.value = '';
 };
 
 const recordBtn = document.getElementById('record-btn');
-let mediaRecorder, audioChunks = [], isRecording = false;
+let mediaRecorder = null, audioChunks = [], isRecording = false;
 recordBtn.onclick = async () => {
   if (!isRecording) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    mediaRecorder = new MediaRecorder(stream);
-    audioChunks = [];
-    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-    mediaRecorder.onstop = async () => {
-      const blob = new Blob(audioChunks, { type: 'audio/webm' });
-      const file = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' });
-      const fb = await waitForFirebase();
-      const fileRef = fb.ref(fb.storage, `uploads/${currentRoom}/${file.name}`);
-      await fb.uploadBytes(fileRef, file);
-      const url = await fb.getDownloadURL(fileRef);
-      await sendMessage('', { url, type: 'audio/webm', name: file.name });
-      stream.getTracks().forEach(t => t.stop());
-    };
-    mediaRecorder.start();
-    isRecording = true;
-    recordBtn.textContent = '⏹️';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream);
+      audioChunks = [];
+      mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+      mediaRecorder.onstop = async () => {
+        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+        const file = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' });
+        const fb = await waitForFirebase();
+        const fileRef = fb.ref(fb.storage, `uploads/${currentRoom}/${file.name}`);
+        await fb.uploadBytes(fileRef, file);
+        const url = await fb.getDownloadURL(fileRef);
+        await sendMessage('', { url, type: 'audio/webm', name: file.name });
+        stream.getTracks().forEach(t => t.stop());
+      };
+      mediaRecorder.start();
+      isRecording = true;
+      recordBtn.textContent = '⏹️';
+      recordBtn.style.background = '#ef4444';
+    } catch (e) { alert('لا يمكن الوصول للمايكروفون'); }
   } else {
     mediaRecorder.stop();
     isRecording = false;
     recordBtn.textContent = '🎤';
+    recordBtn.style.background = '';
   }
 };
 
@@ -184,24 +196,44 @@ async function loadAdminData() {
     const data = d.data();
     const div = document.createElement('div');
     div.className = 'admin-item';
-    div.innerHTML = `<span>${data.username}: ${data.text || '[ملف]'}</span><button class="danger" data-msg="${d.id}">حذف</button>`;
+    div.innerHTML = `<span>${data.username}: ${(data.text || '[ملف]').slice(0,40)} (${data.room})</span><button class="danger" data-msg="${d.id}">حذف</button>`;
     msgList.appendChild(div);
   });
 
-  document.querySelectorAll('[data-room]').forEach(b => b.onclick = async () => {
-    await fb.deleteDoc(fb.doc(fb.db, 'rooms', b.dataset.room));
-    loadAdminData();
+  try {
+    const filesList = document.getElementById('admin-files');
+    filesList.innerHTML = 'جاري التحميل...';
+    const listRef = fb.ref(fb.storage, 'uploads');
+    const res = await fb.listAll(listRef);
+    filesList.innerHTML = '';
+    for (const folder of res.prefixes) {
+      const folderRes = await fb.listAll(folder);
+      for (const item of folderRes.items) {
+        const div = document.createElement('div');
+        div.className = 'admin-item';
+        div.innerHTML = `<span>${item.name}</span><button class="danger" data-file="${item.fullPath}">حذف</button>`;
+        filesList.appendChild(div);
+      }
+    }
+  } catch (e) {
+    document.getElementById('admin-files').innerHTML = 'لا توجد ملفات';
+  }
+
+  document.querySelectorAll('[data-room]').forEach(btn => {
+    btn.onclick = async () => { await fb.deleteDoc(fb.doc(fb.db, 'rooms', btn.dataset.room)); loadAdminData(); };
   });
-  document.querySelectorAll('[data-msg]').forEach(b => b.onclick = async () => {
-    await fb.deleteDoc(fb.doc(fb.db, 'messages', b.dataset.msg));
-    loadAdminData();
+  document.querySelectorAll('[data-msg]').forEach(btn => {
+    btn.onclick = async () => { await fb.deleteDoc(fb.doc(fb.db, 'messages', btn.dataset.msg)); loadAdminData(); };
+  });
+  document.querySelectorAll('[data-file]').forEach(btn => {
+    btn.onclick = async () => { await fb.deleteObject(fb.ref(fb.storage, btn.dataset.file)); loadAdminData(); };
   });
 }
 
 document.getElementById('add-room-btn').onclick = async () => {
   const name = document.getElementById('new-room-name').value.trim();
   const pass = document.getElementById('new-room-pass').value.trim();
-  if (!name || !pass) return;
+  if (!name || !pass) return alert('أدخل الاسم وكلمة السر');
   const fb = await waitForFirebase();
   await fb.setDoc(fb.doc(fb.db, 'rooms', name), { password: pass });
   document.getElementById('new-room-name').value = '';

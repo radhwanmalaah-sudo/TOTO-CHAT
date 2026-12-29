@@ -6,14 +6,13 @@
   <title>دردشة خاصة</title>
   <link rel="stylesheet" href="style.css">
   <style>
-    #admin-panel { display: none; padding: 20px; background: #1e293b; height: 100vh; overflow-y: auto; }
-    #admin-panel h2 { margin-bottom: 15px; color: #fff; }
+    #admin-panel { display: none; padding: 20px; background: #1e293b; height: 100vh; overflow-y: auto; color: #fff; }
     .admin-section { background: #0f172a; padding: 15px; border-radius: 10px; margin-bottom: 20px; }
     .admin-section input, .admin-section button { margin: 5px; padding: 8px; border-radius: 6px; border: none; }
     .admin-section button { background: #0ea5e9; color: white; cursor: pointer; }
-    .admin-list { max-height: 200px; overflow-y: auto; margin-top: 10px; }
-    .admin-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #334155; color: #e2e8f0; }
-    .danger { background: #ef4444 !important; }
+    .admin-list { max-height: 220px; overflow-y: auto; margin-top: 10px; }
+    .admin-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #334155; }
+    .danger { background: #ef4444 !important; color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -35,9 +34,9 @@
     </header>
     <div id="messages"></div>
     <div class="input-area">
-      <input type="file" id="file-input" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip,.txt" style="display:none">
-      <button id="attach-btn">📎</button>
-      <button id="record-btn">🎤</button>
+      <input type="file" id="file-input" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip,.txt,.mp3,.wav" style="display:none">
+      <button id="attach-btn" title="إرفاق">📎</button>
+      <button id="record-btn" title="تسجيل صوت">🎤</button>
       <input type="text" id="message-input" placeholder="اكتب رسالة..." autocomplete="off">
       <button id="send-btn">إرسال</button>
     </div>
@@ -45,20 +44,20 @@
 
   <div id="admin-panel">
     <h2>لوحة الإدارة</h2>
-    <button id="back-to-chat">رجوع</button>
+    <button id="back-to-chat" style="margin-bottom:15px;">رجوع</button>
     <div class="admin-section">
       <h3>إدارة الغرف</h3>
-      <input type="text" id="new-room-name" placeholder="اسم الغرفة">
+      <input type="text" id="new-room-name" placeholder="اسم الغرفة الجديدة">
       <input type="text" id="new-room-pass" placeholder="كلمة السر">
       <button id="add-room-btn">إضافة غرفة</button>
       <div id="rooms-list" class="admin-list"></div>
     </div>
     <div class="admin-section">
-      <h3>الرسائل</h3>
+      <h3>آخر الرسائل</h3>
       <div id="admin-messages" class="admin-list"></div>
     </div>
     <div class="admin-section">
-      <h3>الملفات</h3>
+      <h3>الملفات المرفوعة</h3>
       <div id="admin-files" class="admin-list"></div>
     </div>
   </div>
@@ -79,9 +78,13 @@
 
     const ADMIN_PASSWORD = "admin123";
     const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    const storage = getStorage(app);
-    window.firebase = { db, storage, collection, addDoc, query, orderBy, onSnapshot, limit, where, deleteDoc, doc, getDocs, setDoc, ref, uploadBytes, getDownloadURL, listAll, deleteObject, ADMIN_PASSWORD };
+    window.firebase = {
+      db: getFirestore(app),
+      storage: getStorage(app),
+      collection, addDoc, query, orderBy, onSnapshot, limit, where,
+      deleteDoc, doc, getDocs, setDoc, ref, uploadBytes, getDownloadURL, listAll, deleteObject,
+      ADMIN_PASSWORD
+    };
   </script>
   <script src="script.js"></script>
 </body>
